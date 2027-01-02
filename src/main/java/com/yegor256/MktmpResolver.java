@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolver;
@@ -32,6 +33,14 @@ import org.junit.jupiter.api.extension.TestInstancePostProcessor;
  */
 public final class MktmpResolver implements ParameterResolver,
     TestInstancePostProcessor {
+
+    /**
+     * Windows device names, also reserved when followed by an extension.
+     */
+    private static final Pattern DEVICE = Pattern.compile(
+        "(?:CON|PRN|AUX|NUL|(?:COM|LPT)[1-9¹²³])(?:\\..*)?",
+        Pattern.CASE_INSENSITIVE
+    );
 
     /**
      * Ctor.
@@ -157,10 +166,10 @@ public final class MktmpResolver implements ParameterResolver,
         final int index) {
         final Path target = Paths.get("target").toAbsolutePath();
         Path path = target.resolve("mktmp").resolve(
-            ext.getTestClass().map(Class::getSimpleName).orElse(ext.getDisplayName())
-        ).resolve(
-            name
-        );
+            MktmpResolver.windowsSafe(
+                ext.getTestClass().map(Class::getSimpleName).orElse(ext.getDisplayName())
+            )
+        ).resolve(MktmpResolver.windowsSafe(name));
         try {
             Files.createDirectories(path);
             while (true) {
@@ -189,6 +198,16 @@ public final class MktmpResolver implements ParameterResolver,
             );
         }
         return path;
+    }
+
+    private static String windowsSafe(final String name) {
+        final String safe;
+        if (MktmpResolver.DEVICE.matcher(name).matches()) {
+            safe = String.format("~%s", name);
+        } else {
+            safe = name;
+        }
+        return safe;
     }
 
     private static boolean supported(final Class<?> type) {

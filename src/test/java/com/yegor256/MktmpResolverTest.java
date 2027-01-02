@@ -10,12 +10,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -254,6 +256,59 @@ final class MktmpResolverTest {
             ).getMessage(),
             Matchers.containsString("must not be final")
         );
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "CON, ~CON", "PrN, ~PrN", "aux, ~aux", "nul.txt, ~nul.txt",
+        "COM1, ~COM1", "com9, ~com9", "Lpt1, ~Lpt1", "LPT9, ~LPT9",
+        "COM¹, ~COM¹", "LPT³.log, ~LPT³.log",
+        "console, console", "auxiliary, auxiliary", "COM10, COM10", "LPT0, LPT0"
+    })
+    void usesSafeDisplayName(final String display, final String expected) throws Exception {
+        final ExtensionContext ext = Mockito.mock(ExtensionContext.class);
+        Mockito.when(ext.getTestClass()).thenReturn(Optional.empty());
+        Mockito.when(ext.getDisplayName()).thenReturn(display);
+        final ParameterContext param = Mockito.mock(ParameterContext.class);
+        Mockito.when(param.getParameter()).thenReturn(
+            MktmpResolverTest.class.getDeclaredMethod(
+                "createsTempDir", Path.class
+            ).getParameters()[0]
+        );
+        MatcherAssert.assertThat(
+            "the display name must be safe without altering ordinary names",
+            ((Path) new MktmpResolver().resolveParameter(param, ext))
+                .getParent().getParent().getFileName().toString(),
+            Matchers.equalTo(expected)
+        );
+    }
+
+    /**
+     * Fixture whose class, method and field names are reserved by Windows.
+     *
+     * @since 0.1.0
+     */
+    @Nested
+    @ExtendWith(MktmpResolver.class)
+    final class Con {
+
+        /**
+         * A path field with a reserved name.
+         */
+        @Mktmp
+        private Path nul;
+
+        @Test
+        void aux(@Mktmp final Path tmp) {
+            MatcherAssert.assertThat(
+                "the reserved class, method and field names must be escaped",
+                List.of(tmp.getParent(), this.nul.getParent()),
+                Matchers.contains(
+                    Paths.get("target", "mktmp", "~Con", "~aux").toAbsolutePath(),
+                    Paths.get("target", "mktmp", "~Con", "~nul").toAbsolutePath()
+                )
+            );
+        }
     }
 
     /**

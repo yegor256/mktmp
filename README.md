@@ -52,6 +52,8 @@ class FooTest {
 
 You can also annotate a `Path` or `File` field with `@Mktmp`;
 the extension will inject it before each test instance runs.
+Directory components that use Windows reserved device names, such as `aux`,
+are prefixed with `~` consistently on every platform. Other names are unchanged.
 
 ## How to Contribute
 
